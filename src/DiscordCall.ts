@@ -32,6 +32,7 @@ export class DiscordCall extends EventEmitter implements CallSession {
   private audioQueue: Buffer[] = [];
   private processingQueue: Array<{ userId: string; pcm: Buffer; timestamp: number }> = [];
   private processing = false;
+  private maxQueueSize = 50;
   private openAI: OpenAIClient | null = null;
   private conversationConfig: ConversationConfig | null = null;
   private conversationHistory: Map<string, Array<{ role: 'system' | 'user' | 'assistant'; content: string }>> = new Map();
@@ -210,6 +211,9 @@ export class DiscordCall extends EventEmitter implements CallSession {
   }
 
   private enqueueUtterance(userId: string, pcm: Buffer, timestamp: number) {
+    if (this.processingQueue.length >= this.maxQueueSize) {
+      this.processingQueue.shift();
+    }
     this.processingQueue.push({ userId, pcm, timestamp });
     if (!this.processing) {
       this.processNextUtterance();
@@ -232,6 +236,11 @@ export class DiscordCall extends EventEmitter implements CallSession {
       const voiceChannel = await guild.channels.fetch(this.params.channelId);
       if (!voiceChannel || !voiceChannel.isVoiceBased()) {
         throw new Error(`Channel ${this.params.channelId} is not a voice channel`);
+      }
+
+      if (this.connection) {
+        this.connection.destroy();
+        this.connection = null;
       }
 
       this.connection = joinVoiceChannel({

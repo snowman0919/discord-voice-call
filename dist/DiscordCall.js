@@ -52,6 +52,7 @@ class DiscordCall extends events_1.EventEmitter {
     audioQueue = [];
     processingQueue = [];
     processing = false;
+    maxQueueSize = 50;
     openAI = null;
     conversationConfig = null;
     conversationHistory = new Map();
@@ -204,6 +205,9 @@ class DiscordCall extends events_1.EventEmitter {
         });
     }
     enqueueUtterance(userId, pcm, timestamp) {
+        if (this.processingQueue.length >= this.maxQueueSize) {
+            this.processingQueue.shift();
+        }
         this.processingQueue.push({ userId, pcm, timestamp });
         if (!this.processing) {
             this.processNextUtterance();
@@ -223,6 +227,10 @@ class DiscordCall extends events_1.EventEmitter {
             const voiceChannel = await guild.channels.fetch(this.params.channelId);
             if (!voiceChannel || !voiceChannel.isVoiceBased()) {
                 throw new Error(`Channel ${this.params.channelId} is not a voice channel`);
+            }
+            if (this.connection) {
+                this.connection.destroy();
+                this.connection = null;
             }
             this.connection = (0, voice_1.joinVoiceChannel)({
                 channelId: this.params.channelId,
